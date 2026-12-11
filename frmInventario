@@ -1,0 +1,367 @@
+
+using System;
+using System.Globalization;
+using System.Windows.Forms;
+
+namespace ControlInventario
+{
+    public partial class Form1 : Form
+    {
+        private string codigoProducto = "";
+        private string nombreProducto = "";
+        private decimal costoProducto = 0;
+        private int existencia = 0;
+        private int minimo = 0;
+
+        private bool productoRegistrado = false;
+
+        public Form1()
+        {
+            InitializeComponent();
+
+            // Conectar los botones sin duplicar eventos
+            btnRegistrar.Click -= btnRegistrar_Click;
+            btnRegistrar.Click += btnRegistrar_Click;
+
+            btnAplicar.Click -= btnAplicar_Click;
+            btnAplicar.Click += btnAplicar_Click;
+
+            btnNuevoProducto.Click -= btnNuevoProducto_Click;
+            btnNuevoProducto.Click += btnNuevoProducto_Click;
+
+            btnSalir.Click -= btnSalir_Click;
+            btnSalir.Click += btnSalir_Click;
+
+            rbEntrada.Checked = true;
+
+            ActualizarResultados();
+        }
+
+        // VALIDAR LOS CAMPOS
+        private bool ValidarCampos()
+        {
+            errorProvider1.Clear();
+            bool valido = true;
+
+            int codigo;
+
+            if (txtCodigo.Text.Trim().Length != 3 ||
+                !int.TryParse(txtCodigo.Text.Trim(), out codigo))
+            {
+                errorProvider1.SetError(
+                    txtCodigo,
+                    "El código debe tener exactamente 3 dígitos."
+                );
+                valido = false;
+            }
+
+            if (string.IsNullOrWhiteSpace(txtProducto.Text))
+            {
+                errorProvider1.SetError(
+                    txtProducto,
+                    "El producto está vacío."
+                );
+                valido = false;
+            }
+
+            decimal costo;
+
+            if (!decimal.TryParse(
+                txtCosto.Text.Trim(),
+                NumberStyles.Number,
+                CultureInfo.CurrentCulture,
+                out costo) || costo <= 0)
+            {
+                errorProvider1.SetError(
+                    txtCosto,
+                    "El costo debe ser un decimal mayor que 0."
+                );
+                valido = false;
+            }
+
+            int cantidad;
+
+            if (!int.TryParse(txtExistencia.Text.Trim(), out cantidad) ||
+                cantidad < 0)
+            {
+                errorProvider1.SetError(
+                    txtExistencia,
+                    "La existencia debe ser un entero de 0 en adelante."
+                );
+                valido = false;
+            }
+
+            int minimoIngresado;
+
+            if (!int.TryParse(txtMinimo.Text.Trim(), out minimoIngresado) ||
+                minimoIngresado <= 0)
+            {
+                errorProvider1.SetError(
+                    txtMinimo,
+                    "El mínimo debe ser un entero mayor que 0."
+                );
+                valido = false;
+            }
+
+            if (!valido)
+            {
+                MessageBox.Show(
+                    "Hay campos inválidos. Revise los errores.",
+                    "Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error
+                );
+            }
+
+            return valido;
+        }
+
+        // REGISTRAR PRODUCTO
+        private void btnRegistrar_Click(object sender, EventArgs e)
+        {
+            if (productoRegistrado)
+            {
+                MessageBox.Show(
+                    "Este producto ya está registrado.",
+                    "Advertencia",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning
+                );
+                return;
+            }
+
+            if (!ValidarCampos())
+                return;
+
+            codigoProducto = txtCodigo.Text.Trim();
+            nombreProducto = txtProducto.Text.Trim();
+
+            decimal.TryParse(
+                txtCosto.Text.Trim(),
+                NumberStyles.Number,
+                CultureInfo.CurrentCulture,
+                out costoProducto
+            );
+
+            int.TryParse(txtExistencia.Text.Trim(), out existencia);
+            int.TryParse(txtMinimo.Text.Trim(), out minimo);
+
+            productoRegistrado = true;
+
+            txtCodigo.Enabled = false;
+            txtProducto.Enabled = false;
+            txtCosto.Enabled = false;
+            txtExistencia.Enabled = false;
+            txtMinimo.Enabled = false;
+
+            ActualizarResultados();
+
+            MessageBox.Show(
+                "Producto registrado correctamente.\n\n" +
+                "Código: " + codigoProducto +
+                "\nProducto: " + nombreProducto,
+                "Registro exitoso",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information
+            );
+
+            VerificarReposicion();
+        }
+
+        // APLICAR ENTRADA O SALIDA
+        private void btnAplicar_Click(object sender, EventArgs e)
+        {
+            if (!productoRegistrado)
+            {
+                MessageBox.Show(
+                    "Primero debe registrar un producto.",
+                    "Advertencia",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning
+                );
+                return;
+            }
+
+            errorProvider1.Clear();
+
+            int movimiento;
+
+            if (!int.TryParse(txtMovimiento.Text.Trim(), out movimiento) ||
+                movimiento <= 0)
+            {
+                errorProvider1.SetError(
+                    txtMovimiento,
+                    "El movimiento debe ser un entero mayor que 0."
+                );
+
+                MessageBox.Show(
+                    "Ingrese un movimiento válido.",
+                    "Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error
+                );
+                return;
+            }
+
+            if (rbEntrada.Checked)
+            {
+                if (existencia > int.MaxValue - movimiento)
+                {
+                    MessageBox.Show(
+                        "La cantidad supera el límite permitido.",
+                        "Error",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error
+                    );
+                    return;
+                }
+
+                existencia += movimiento;
+            }
+            else if (rbSalida.Checked)
+            {
+                if (movimiento > existencia)
+                {
+                    errorProvider1.SetError(
+                        txtMovimiento,
+                        "La salida supera la existencia disponible."
+                    );
+
+                    MessageBox.Show(
+                        "No puede retirar más unidades de las disponibles.",
+                        "Error",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error
+                    );
+                    return;
+                }
+
+                DialogResult respuesta = MessageBox.Show(
+                    "¿Confirma la salida de " + movimiento +
+                    " unidades de " + nombreProducto + "?",
+                    "Confirmar salida",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question
+                );
+
+                if (respuesta != DialogResult.Yes)
+                    return;
+
+                existencia -= movimiento;
+            }
+            else
+            {
+                MessageBox.Show(
+                    "Seleccione Entrada o Salida.",
+                    "Advertencia",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning
+                );
+                return;
+            }
+
+            ActualizarResultados();
+
+            txtMovimiento.Clear();
+
+            MessageBox.Show(
+                "Movimiento aplicado correctamente.",
+                "Información",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information
+            );
+
+            VerificarReposicion();
+        }
+
+        // ACTUALIZAR RESULTADOS
+        private void ActualizarResultados()
+        {
+            decimal valorInventario = existencia * costoProducto;
+
+            lblExistenciaActual.Text =
+                "Existencia actual: " + existencia;
+
+            lblValorInventario.Text =
+                "Valor del inventario: RD$" +
+                valorInventario.ToString("N2");
+        }
+
+        // VERIFICAR REPOSICIÓN
+        private void VerificarReposicion()
+        {
+            if (productoRegistrado && existencia <= minimo)
+            {
+                MessageBox.Show(
+                    "El producto " + nombreProducto +
+                    " necesita reposición.\n\n" +
+                    "Existencia actual: " + existencia +
+                    "\nExistencia mínima: " + minimo,
+                    "Advertencia de inventario",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning
+                );
+            }
+        }
+
+        // NUEVO PRODUCTO
+        private void btnNuevoProducto_Click(object sender, EventArgs e)
+        {
+            DialogResult respuesta = MessageBox.Show(
+                "¿Desea limpiar el formulario para registrar otro producto?",
+                "Nuevo producto",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question
+            );
+
+            if (respuesta != DialogResult.Yes)
+                return;
+
+            txtCodigo.Clear();
+            txtProducto.Clear();
+            txtCosto.Clear();
+            txtExistencia.Clear();
+            txtMinimo.Clear();
+            txtMovimiento.Clear();
+
+            codigoProducto = "";
+            nombreProducto = "";
+            costoProducto = 0;
+            existencia = 0;
+            minimo = 0;
+
+            productoRegistrado = false;
+
+            txtCodigo.Enabled = true;
+            txtProducto.Enabled = true;
+            txtCosto.Enabled = true;
+            txtExistencia.Enabled = true;
+            txtMinimo.Enabled = true;
+
+            rbEntrada.Checked = true;
+
+            errorProvider1.Clear();
+
+            ActualizarResultados();
+
+            txtCodigo.Focus();
+        }
+
+        // SALIR
+        private void btnSalir_Click(object sender, EventArgs e)
+        {
+            DialogResult respuesta = MessageBox.Show(
+                "¿Está seguro de que desea salir?",
+                "Confirmar salida",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question
+            );
+
+            if (respuesta == DialogResult.Yes)
+            {
+                this.Close();
+            }
+        }
+    }
+}
+
